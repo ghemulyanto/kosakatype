@@ -1,0 +1,25 @@
+{
+  "name": "kosakatype",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "check": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings"
+  },
+  "dependencies": {
+    "@threlte/core": "^8.7.0",
+    "svelte": "^5.62.0",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@sveltejs/ts-content-mapper": "^0.2.1",
+    "@sveltejs/vite-plugin-svelte": "^7.3.3",
+    "@types/three": "^0.187.0",
+    "svelte-check": "^4.8.1",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.4"
+  }
+}
