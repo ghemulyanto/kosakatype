@@ -3,6 +3,7 @@
   import type { SoundStore } from '../../stores/sound.svelte';
   import SoundToggle from '../ui/SoundToggle.svelte';
   import TimerBar from './TimerBar.svelte';
+  import WordChallenge from './WordChallenge.svelte';
 
   let {
     game,
@@ -41,16 +42,22 @@
       </div>
     </div>
 
-    <div class="hud__panel hud__target">
-      <div class="hud__target-copy">
-        <span class="hud__label">Find this key</span>
+    <div class="hud__panel hud__challenge">
+      <div class="hud__challenge-head">
         <span class="hud__difficulty">{game.difficultyLabel}</span>
+        {#if game.challenge?.category}
+          <span class="hud__category">{game.challenge.category}</span>
+        {/if}
+        {#if game.challenge}
+          <span class="hud__progress">{game.typedLength}/{game.challenge.word.length}</span>
+        {/if}
       </div>
-      <div class="hud__target-slot" aria-live="polite">
-        {#key game.targetKey}
-          <span class="hud__target-key">{game.targetLabel ?? '—'}</span>
-        {/key}
-      </div>
+      <WordChallenge
+        challenge={game.challenge}
+        typedLength={game.typedLength}
+        lastInputCorrect={game.lastInputCorrect}
+        feedbackId={game.feedbackId}
+      />
     </div>
 
     <div class="hud__panel hud__input">
@@ -125,21 +132,26 @@
     gap: 18px;
   }
 
-  .hud__target {
+  .hud__challenge {
     justify-self: center;
-    gap: 14px;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 5px;
+    min-width: min(360px, 100%);
+    padding: 7px 18px 9px;
+  }
+
+  .hud__challenge-head {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 16px;
   }
 
   .hud__input {
     justify-self: end;
     gap: 12px;
-  }
-
-  .hud__target-copy {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 5px;
   }
 
   .hud__difficulty {
@@ -154,6 +166,22 @@
     text-transform: uppercase;
   }
 
+  .hud__category {
+    color: var(--color-text-muted);
+    font-size: 0.62rem;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+  }
+
+  .hud__progress {
+    color: var(--color-text-muted);
+    font-family: var(--font-mono);
+    font-size: 0.66rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+
   .stat {
     display: flex;
     flex-direction: column;
@@ -161,8 +189,7 @@
     min-width: 58px;
   }
 
-  .stat__label,
-  .hud__label {
+  .stat__label {
     font-size: 0.68rem;
     font-weight: 700;
     letter-spacing: 0.14em;
@@ -185,32 +212,6 @@
 
   .stat__value--low {
     color: var(--color-danger);
-  }
-
-  .hud__target-slot {
-    display: grid;
-    place-items: center;
-    min-width: 78px;
-    height: 54px;
-  }
-
-  .hud__target-key {
-    display: grid;
-    place-items: center;
-    min-width: 78px;
-    height: 54px;
-    padding: 0 16px;
-    border-radius: 12px;
-    background: linear-gradient(155deg, #ffc470 0%, #ff9a3d 100%);
-    color: #221405;
-    font-family: var(--font-mono);
-    font-size: clamp(1.5rem, 2.6vw, 2rem);
-    font-weight: 800;
-    line-height: 1;
-    box-shadow:
-      0 0 0 1px rgba(255, 196, 112, 0.45),
-      0 12px 30px -12px rgba(255, 154, 61, 0.85);
-    animation: target-pop 240ms cubic-bezier(0.2, 0.9, 0.3, 1.15);
   }
 
   .hud__pressed-key {
@@ -289,21 +290,6 @@
     animation: banner-in 1.7s cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
   }
 
-  @keyframes target-pop {
-    0% {
-      opacity: 0.4;
-      transform: scale(0.9);
-    }
-    55% {
-      opacity: 1;
-      transform: scale(1.06);
-    }
-    100% {
-      opacity: 1;
-      transform: scale(1);
-    }
-  }
-
   @keyframes feedback-pop {
     0% {
       opacity: 0;
@@ -350,9 +336,10 @@
       justify-items: stretch;
     }
 
-    .hud__target {
+    .hud__challenge {
       order: -1;
-      justify-self: center;
+      justify-self: stretch;
+      min-width: 0;
     }
 
     .hud__stats,
@@ -367,7 +354,6 @@
       display: none;
     }
 
-    .hud__target-key,
     .hud__feedback,
     .stat__value--pop {
       animation: none;

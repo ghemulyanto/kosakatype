@@ -8,12 +8,16 @@
   let {
     result,
     difficultyLabel,
+    bestScore,
+    isNewBest,
     onrestart,
     onmenu,
     sound,
   }: {
     result: GameResult | null;
     difficultyLabel: string;
+    bestScore: number;
+    isNewBest: boolean;
     onrestart: () => void;
     onmenu: () => void;
     sound: SoundStore;
@@ -49,19 +53,22 @@
     <p class="final-score">
       {result?.score ?? 0}<span>pts</span>
     </p>
+    {#if isNewBest}
+      <p class="new-best">New best score!</p>
+    {/if}
 
     <dl class="summary">
       <div class="summary__item">
-        <dt>Hits</dt>
-        <dd>{result?.hits ?? 0}</dd>
-      </div>
-      <div class="summary__item">
-        <dt>Misses</dt>
-        <dd>{result?.misses ?? 0}</dd>
+        <dt>Words</dt>
+        <dd>{result?.wordsCompleted ?? 0}</dd>
       </div>
       <div class="summary__item">
         <dt>Accuracy</dt>
         <dd>{hasAttempts ? `${accuracyPercent}%` : '—'}</dd>
+      </div>
+      <div class="summary__item">
+        <dt>Best</dt>
+        <dd>{bestScore}</dd>
       </div>
     </dl>
 
@@ -93,6 +100,20 @@
     font-family: var(--font-sans);
     font-size: 0.9rem;
     font-weight: 600;
+  }
+
+  .new-best {
+    width: fit-content;
+    margin: -12px auto 20px;
+    padding: 3px 10px;
+    border: 1px solid rgba(99, 230, 168, 0.35);
+    border-radius: 999px;
+    background: rgba(99, 230, 168, 0.12);
+    color: var(--color-success);
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
   }
 
   .summary {

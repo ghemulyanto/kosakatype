@@ -9,6 +9,7 @@
   import type { GameController } from './game/engine/GameController';
   import { GameEngine } from './game/engine/GameEngine';
   import { GameStore } from './stores/game.svelte';
+  import { ScoreStore } from './stores/scores.svelte';
   import { SoundStore } from './stores/sound.svelte';
 
   type CanvasComponent = Component<{ controller: GameController }>;
@@ -16,8 +17,14 @@
   const engine = new GameEngine();
   const game = new GameStore();
   const sound = new SoundStore();
+  const scores = new ScoreStore();
   game.connect(engine.controller);
   sound.connect(engine.controller);
+
+  const scoreUnsubscribers = [
+    engine.controller.on('game:start', () => scores.clearNewBest()),
+    engine.controller.on('game:over', (result) => scores.recordResult(game.difficulty, result.score)),
+  ];
 
   let CanvasComponent = $state.raw<CanvasComponent | null>(null);
   let disposed = false;
@@ -48,6 +55,7 @@
     disposed = true;
     window.removeEventListener('pointerdown', unlockAudio, { capture: true });
     window.removeEventListener('keydown', unlockAudio, { capture: true });
+    for (const unsubscribe of scoreUnsubscribers) unsubscribe();
     sound.disconnect();
     sound.destroy();
     game.disconnect();
@@ -74,6 +82,7 @@
         onstart={startRound}
         difficulty={game.difficulty}
         ondifficulty={setDifficulty}
+        bestScores={scores.bestScores}
         {sound}
       />
     {:else if game.status === 'paused'}
@@ -87,6 +96,8 @@
       <GameOverScreen
         result={game.result}
         difficultyLabel={game.difficultyLabel}
+        bestScore={scores.bestScores[game.difficulty]}
+        isNewBest={scores.isNewBest}
         onrestart={startRound}
         onmenu={() => engine.controller.reset()}
         {sound}

@@ -4,6 +4,7 @@
     DIFFICULTY_ORDER,
     type DifficultyId,
   } from '../../game/config/difficulty';
+  import type { BestScores } from '../../services/scoreStorage';
   import type { SoundStore } from '../../stores/sound.svelte';
   import { dialogFocus } from '../../utils/dialogFocus';
   import { isInteractiveElement } from '../../utils/dom';
@@ -15,11 +16,13 @@
     onstart,
     difficulty,
     ondifficulty,
+    bestScores,
     sound,
   }: {
     onstart: () => void;
     difficulty: DifficultyId;
     ondifficulty: (difficulty: DifficultyId) => void;
+    bestScores: BestScores;
     sound: SoundStore;
   } = $props();
 
@@ -48,7 +51,8 @@
     <h1 id="start-title" class="start-title">kosaka<span>type</span></h1>
     <p class="start-mission">Learn languages, one keystroke at a time.</p>
     <p class="start-hint">
-      Hit the glowing key before the clock runs out. Wrong keys cost accuracy, not points.
+      Type the English word that matches the meaning before the clock runs out. Backspace fixes
+      a typo.
     </p>
 
     <div class="difficulty" role="group" aria-label="Difficulty">
@@ -61,6 +65,9 @@
         >
           <span class="difficulty__name">{option.label}</span>
           <span class="difficulty__meta">{option.description}</span>
+          {#if bestScores[option.id] > 0}
+            <span class="difficulty__best">Best {bestScores[option.id]}</span>
+          {/if}
         </button>
       {/each}
     </div>
@@ -81,6 +88,7 @@
 
     <ul class="start-tips">
       <li><kbd>Esc</kbd> pause / resume</li>
+      <li><kbd>Backspace</kbd> fix a typo</li>
       <li>Physical keyboard required</li>
     </ul>
   </div>
@@ -162,6 +170,15 @@
     color: var(--color-text-muted);
     font-size: 0.66rem;
     line-height: 1.3;
+  }
+
+  .difficulty__best {
+    color: var(--color-success);
+    font-family: var(--font-mono);
+    font-size: 0.6rem;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    line-height: 1.2;
   }
 
   .start-tips {

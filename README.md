@@ -2,17 +2,16 @@
 
 **Learn languages, one keystroke at a time.**
 
-Kosakatype is a browser-based 3D keyboard experience for language learners. Press keys on your
-physical keyboard, watch the matching keycap on a procedural mechanical keyboard react, and hit
-the highlighted target key before the clock runs out. The interaction concept is inspired by
-Rive's "Hot Keys" prototype.
+Kosakatype is a browser-based 3D vocabulary typing game for language learners. Type the English
+word that matches the Indonesian meaning, watch each keycap react on a procedural mechanical
+keyboard, and complete as many words as you can before the clock runs out. The interaction
+concept is inspired by Rive's "Hot Keys" prototype.
 
-The project is currently at **Phase 2 — Visual Fidelity & Gameplay Experience** plus its
-**Kosakatype brand identity**. Phase 1 built the layered foundation (pure TypeScript game logic,
-input manager, typed events, Threlte scene, procedural 60% ANSI keyboard, HUD, start/pause/
-game-over flow). Phase 2 adds a premium mechanical-keyboard look, sculpted keycaps, studio
-lighting, an improved camera, richer key visual states, difficulty presets, UI polish, and
-procedural Web Audio feedback — without changing the Phase 1 architecture.
+The project is currently at **Phase 3 — Vocabulary Typing Experience**, building on Phase 1
+(layered foundation) and Phase 2 (mechanical keyboard visuals, game flow, difficulty presets,
+procedural audio, responsive layouts). Phase 3 replaces single-character targets with complete
+English vocabulary words paired with Indonesian meanings, adds character-level feedback and
+Backspace correction, per-difficulty best-score persistence, and Vitest integration tests.
 
 ## Brand
 
@@ -25,9 +24,10 @@ procedural Web Audio feedback — without changing the Phase 1 architecture.
 | Mark | keycap with amber `k` (`public/favicon.svg`) |
 | Core palette | Kosakatype Ink `#070a10`, Spark Amber `#ff9a2b`/`#ffb454`, Electric Blue `#6cc4ff`, Mint `#63e6a8`, Coral `#ff6b7a` |
 
-The brand positions the current keystroke trainer as the foundation of a vocabulary-learning
-game. The full analysis, voice, usage rules, product alignment, and future language-mode
-concepts live in [docs/brand-guide.md](docs/brand-guide.md).
+The brand promise is now realized through the vocabulary typing mode: each round pairs English
+words with Indonesian meanings, one keystroke at a time. The full analysis, voice, usage rules,
+product alignment, and future language-mode concepts live in
+[docs/brand-guide.md](docs/brand-guide.md).
 
 ## Tech Stack
 
@@ -52,6 +52,34 @@ Deliberately **not** used:
   lights. No bloom/SSAO pass is needed, so there is no full-screen post-processing cost.
 - **Audio assets** — all sounds are synthesized with oscillators and a noise buffer at runtime,
   so there are no downloads and no copyright concerns.
+
+---
+
+## Phase 3 Implementation Summary
+
+- **Vocabulary data model**: `src/game/vocabulary/` holds the entry type (`id`, `word`,
+  `meaning`, optional `category`/`difficulty`), 72 curated English → Indonesian entries (24 per
+  difficulty: 3–5, 6–7 and 8+ letters) and a non-repeating `VocabularySelector` with an
+  injectable RNG.
+- **Word-based gameplay**: `GameController` runs a challenge lifecycle
+  (`challenge:change`, `challenge:progress`, `word:complete`) instead of single-key targets.
+  Correct letters advance, wrong letters count as misses without advancing, Backspace steps back
+  without affecting accuracy, control keys (Shift, Enter, Tab, modifiers) are ignored, and
+  non-letter character keys count as missed attempts. `target` now means the expected next
+  letter, so the 3D keyboard's target highlight works unchanged.
+- **Scoring & accuracy**: points are awarded once per completed word
+  (`pointsPerLetter × word.length`, preserving the existing 10/15/25 per-letter balance);
+  accuracy is character-level (`correct chars / (correct + wrong attempts)`); `wordsCompleted`
+  is part of the round result.
+- **Challenge UI**: `WordChallenge.svelte` renders uppercase letter tiles (typed / current /
+  error-shake / pending), the Indonesian meaning, category, difficulty chip and progress count.
+  The HUD center panel now hosts the vocabulary challenge instead of the old single-key target
+  tile; stats, pressed key, feedback pill, sound toggle and pause remain.
+- **Score persistence**: `ScoreStorage` + `ScoreStore` persist per-difficulty best scores in a
+  versioned `localStorage` schema. Best scores appear on the difficulty cards and on the game
+  over screen ("New best score!" when beaten). Mute persistence continues to use its own key.
+- **Integration tests**: Vitest 5 (`npm test`) with 24 tests covering the controller lifecycle,
+  vocabulary data/selector, difficulty configuration/scoring and score storage edge cases.
 
 ---
 
@@ -108,9 +136,10 @@ Physical keyboard
 │ (src/game/engine, logic,    │                                          │
 │  config, types)             │                                          ▼
 │ GameController · GameEngine │                     ┌──────────────────────────────────┐
-│ TargetGenerator · scoring   │                     │ Layer A — App (Svelte 5)         │
-│ difficulty presets          │                     │ GameStore · SoundStore → HUD     │
-└─────────────────────────────┘                     │ menus · start/pause/game over    │
+│ VocabularySelector · scoring│                     │ Layer A — App (Svelte 5)         │
+│ difficulty presets          │                     │ GameStore · SoundStore           │
+│ vocabulary datasets         │                     │ ScoreStore → HUD · menus         │
+└─────────────────────────────┘                     │ start/pause/game over            │
                │                                    └──────────────────────────────────┘
                │ same typed events
                ▼
@@ -125,27 +154,38 @@ Physical keyboard
 
 Files: `src/App.svelte`, `src/components/**`, `src/stores/**`, `src/app.css`
 
-- `App.svelte` is the composition root: creates `GameEngine`, `GameStore`, and `SoundStore`;
-  wires them together; lazy-loads `GameCanvas`; starts/stops the engine; unlocks audio on the
-  first gesture; and passes callbacks/props to the UI.
+- `App.svelte` is the composition root: creates `GameEngine`, `GameStore`, `SoundStore`, and
+  `ScoreStore`; wires them together; lazy-loads `GameCanvas`; starts/stops the engine; unlocks
+  audio on the first gesture; records results on `game:over`; and passes callbacks/props to the
+  UI.
 - `GameStore` (`$state` class) mirrors controller events for the UI: status, difficulty, score,
-  hits/misses/accuracy, target/last pressed key, timer, result, plus `roundId`/`feedbackId`
-  counters that retrigger keyed CSS animations.
+  hits/misses/accuracy, words completed, current vocabulary challenge and typed progress,
+  pressed key, timer, result, plus `roundId`/`feedbackId` counters that retrigger keyed CSS
+  animations.
+- `ScoreStore` (`$state` class) wraps `ScoreStorage` and exposes best scores per difficulty plus
+  the "new best" flag for the current round.
 - `SoundStore` (`$state` class) owns the mute state and `SoundEngine`, listens to controller
   events, and persists the mute preference.
-- `HUD` shows score, time (red under 10 s), accuracy, a large amber target tile, current
-  difficulty, last pressed key, feedback pill, sound toggle, pause button, timer bar and the
-  transient round-start banner.
-- Screens: `StartScreen` (difficulty selector), `PauseScreen`, `GameOverScreen` (difficulty
-  label), `SoundToggle`, and `AppLayout` (canvas stage + overlay snippets).
+- `HUD` shows score, time (red under 10 s), accuracy, the vocabulary challenge panel
+  (`WordChallenge`: letter tiles, meaning, category, difficulty, progress), last pressed key,
+  feedback pill, sound toggle, pause button, timer bar and the transient round-start banner.
+- Screens: `StartScreen` (word-typing hint, difficulty selector with best scores),
+  `PauseScreen`, `GameOverScreen` (score, new-best badge, words, accuracy, best), `SoundToggle`,
+  and `AppLayout` (canvas stage + overlay snippets).
 
 ### Layer B — Game logic (plain TypeScript)
 
-Files: `src/game/engine/**`, `src/game/logic/**`, `src/game/config/**`, `src/game/types/**`
+Files: `src/game/engine/**`, `src/game/logic/**`, `src/game/config/**`, `src/game/vocabulary/**`,
+`src/game/types/**`
 
-- `GameController` owns the state machine (`idle → playing ↔ paused → gameover`), target
-  generation, input validation, scoring, and the round timer. `start(config?)` accepts a round
-  configuration, so difficulty is just a `GameConfig` supplied at start.
+- `GameController` owns the state machine (`idle → playing ↔ paused → gameover`), vocabulary
+  challenge progression, key classification, scoring, accuracy, and the round timer.
+  `start(config?)` accepts a round configuration (`durationMs`, `pointsPerLetter`,
+  `vocabulary`), so difficulty is just data supplied at start.
+- `VocabularySelector` picks the next entry without repeating the previous one; the curated
+  English → Indonesian dataset lives in `src/game/vocabulary/words.ts`.
+- `logic/keyInput.ts` classifies layout keys into letters, non-letter character keys and ignored
+  control keys; `logic/scoring.ts` holds accuracy and per-letter word scoring helpers.
 - Time is injected via `tick(deltaMs)`; `GameEngine` drives it with a 100 ms interval, wires
   `InputManager` to the controller, and pauses a running round when the tab is hidden.
 - Difficulty presets live in `src/game/config/difficulty.ts`; the controller knows nothing
@@ -185,12 +225,15 @@ Files: `src/game/input/**`
 ### Layer E — Shared state and communication
 
 - `GameEventMap` (`src/game/types/events.ts`) defines: `game:start`, `state:change`,
-  `key:down`, `key:up`, `target:change`, `input:result`, `score:change` (score, delta, hits,
-  misses, accuracy), `time:update`, `game:over`.
+  `key:down`, `key:up`, `challenge:change`, `challenge:progress`, `word:complete`,
+  `target:change`, `input:result`, `score:change` (score, delta, hits, misses, accuracy,
+  wordsCompleted), `time:update`, `game:over`.
 - The store updates `$state` from low-frequency events; the 3D layer and `SoundStore` subscribe
   imperatively to the same events. The controller remains the single source of truth for stats.
 - `key:down`/`key:up` are emitted regardless of game status so the keyboard (and key click
-  sound) still reacts on menus and while paused; validation only runs while `playing`.
+  sound) still reacts on menus and while paused; gameplay evaluation only runs while `playing`.
+- `target:change` now carries the expected next-letter `KeyCode`, so the existing 3D target
+  highlight and `input:result` key flashes need no changes for vocabulary gameplay.
 
 ---
 
@@ -272,20 +315,53 @@ weight, so a key can be target + pressed + flashing simultaneously and still res
 
 Difficulties are defined once in `src/game/config/difficulty.ts`; the UI reads
 `DIFFICULTY_DEFINITIONS`, and `App.svelte` builds a `GameConfig` with `createGameConfig(id)`
-when a round starts. The selected difficulty is kept in `GameStore` for the session.
+when a round starts. Each round receives its vocabulary pool from the curated English →
+Indonesian dataset in `src/game/vocabulary/words.ts`. The selected difficulty is kept in
+`GameStore` for the session.
 
-| Difficulty | Time limit | Points per hit | Target pool |
+| Difficulty | Time limit | Points per letter | Vocabulary |
 | --- | --- | --- | --- |
-| Easy | 90 s | 10 | letters `KeyA`–`KeyZ` |
-| Normal (default) | 60 s | 15 | letters + digits |
-| Hard | 45 s | 25 | letters + digits + symbols `- = [ ] \ ; ' , . /` |
+| Easy | 90 s | 10 | 3–5-letter words |
+| Normal (default) | 60 s | 15 | 6–7-letter words |
+| Hard | 45 s | 25 | 8+ letter words |
 
-- Target pools are derived from the shared keyboard layout, not duplicated lists.
-- Target selection still never repeats the previous key.
-- Score and accuracy remain controller-owned; restarts keep the currently selected difficulty.
+### Word typing rules
+
+- The HUD shows the English word in uppercase tiles plus its Indonesian meaning. The current
+  letter is highlighted; the 3D keyboard's amber target highlight marks the same expected next
+  letter.
+- **Correct letter**: advances the tile, highlights the key green, increments correct-character
+  hits and moves the target to the next letter. Score is not awarded per letter.
+- **Wrong letter or non-letter character** (digit, symbol, Space): flashes the key and current
+  tile red, increments misses, lowers accuracy, and does not advance progress.
+- **Backspace**: steps back one correct letter and moves the highlight/target back. It does not
+  count as a hit or a miss and does not change accuracy.
+- **Ignored control keys**: Shift, Ctrl/Alt/Meta, Tab, CapsLock, Enter and similar keys animate
+  the 3D key and play the key click, but never affect progress, score or accuracy. Enter cannot
+  start or restart a round while typing.
+- **Word completion**: when the last letter is typed, the word is scored once as
+  `pointsPerLetter × word.length` (e.g. Easy `cat` = 30, Normal `banana` = 90, Hard
+  `education` = 225), the next non-repeating challenge loads, and the 3D target moves to its
+  first letter. Duplicate scoring for the same challenge is not possible.
+- **Accuracy**: character-level `correct characters / (correct + wrong character attempts)`
+  (`1` before any attempt, shown as `—` in the HUD). Backspace and ignored control keys do not
+  count.
+- **Scoring balance note**: the Phase 2 per-key values (10/15/25) are preserved as per-letter
+  values, but points are only awarded when a complete word is typed. This keeps the existing
+  difficulty balance while rewarding whole-word completion.
 - Flow: Start → Play → Pause (`Esc` / button / hidden tab) → Resume (`Esc` / button) → Restart
   round → Main menu → Game over → Play again. `Enter` starts/restarts when no control is
   focused; on focused buttons the native activation is used.
+
+### Persistence (localStorage)
+
+| Key | Schema | Notes |
+| --- | --- | --- |
+| `kosakatype:scores` | `{ "version": 1, "bestScores": { "easy": 0, "normal": 0, "hard": 0 } }` | Written by `ScoreStorage` only when a round score beats the stored best; missing, malformed, outdated-version or invalid values fall back safely to zeros; storage errors are non-fatal. |
+| `kosakatype:muted` | `"1"` / `"0"` | Existing sound preference; legacy `hotkeys:muted` is migrated once. |
+
+Best scores appear on the start-screen difficulty cards (when > 0) and on the game-over screen
+with a "New best score!" badge when a record is beaten.
 
 ---
 
@@ -308,6 +384,7 @@ npm install
 | `npm run build` | Production build to `dist/` |
 | `npm run preview` | Preview the production build |
 | `npm run check` | Run `svelte-check` (fails on errors and warnings) |
+| `npm test` | Run Vitest integration tests |
 
 ---
 
@@ -318,48 +395,59 @@ npm install
    languages, one keystroke at a time." are visible above the difficulty selector; the 3D
    keyboard sits behind the card and the Start button is focused. Check the sound toggle.
 3. **Start**: press `Enter` or click Start. Verify the camera eases to the gameplay angle, the
-   "Round started" banner fades, and the HUD shows the target tile, difficulty chip, score 0,
-   time matching the difficulty, accuracy `—`.
-4. **Correct input**: hold the target key. The 3D keycap dips, flashes green, the next target
-   glows amber, the HUD score increases by the difficulty's points, accuracy becomes 100%, and
-   the feedback pill shows "Correct".
-5. **Release**: the keycap springs back to rest; no key stays depressed.
-6. **Incorrect input**: press a non-target key. It dips and flashes red, the HUD shows "Miss"
-   and accuracy drops, and the target does not change.
-7. **Pause / resume**: press `Esc` or the Pause button. The overlay appears, the timer freezes,
+   "Round started" banner fades, and the HUD shows the vocabulary challenge (word tiles +
+   Indonesian meaning), difficulty chip, category, progress `0/N`, score 0, time matching the
+   difficulty, accuracy `—`, and the 3D keyboard highlights the word's first letter amber.
+4. **Correct letters**: type the word letter by letter. Each correct key dips and flashes green,
+   its tile turns amber, the target highlight moves to the next letter, progress updates, and
+   accuracy becomes 100%. Score stays 0 until the word is complete.
+5. **Release**: keycaps spring back to rest; no key stays depressed.
+6. **Wrong input**: press a wrong letter or a digit/symbol/Space. The current tile shakes red,
+   the 3D key flashes red, the HUD shows "Miss", accuracy drops, and progress does not advance.
+7. **Backspace**: press `Backspace` to step back one correct letter. Progress decreases, the
+   target moves back, accuracy is unchanged, and the red error state clears.
+8. **Word completion**: finish the word. Score increases by `pointsPerLetter × word.length`
+   (Normal 6-letter word = 90), the next word + meaning load, progress resets to `0/N`, and the
+   3D target jumps to the new first letter. Completing words never double-scores the same word.
+9. **Pause / resume**: press `Esc` or the Pause button. The overlay appears, the timer freezes,
    and the camera eases to the menu angle. Resume with `Esc`/Enter/Space or the button.
-8. **Restart / menu / game over**: pause → Restart round resets score/time; Main menu returns
-   to the start screen; let the timer expire to see the game-over summary; Play again starts a
-   clean round with the same difficulty; `Enter` on a focused menu button activates that
-   button.
-9. **Difficulty**: pick Easy (90 s, 10 pts, letters), Normal (60 s, 15 pts, letters+digits), or
-   Hard (45 s, 25 pts, symbols included) and confirm the HUD/timer/pool match.
-10. **Audio**: click a key or start a round with sound on; toggle sound off and confirm key
+10. **Restart / menu / game over**: pause → Restart round resets score/time and loads a fresh
+    challenge; Main menu returns to the start screen; let the timer expire to see the game-over
+    summary (score, Words, Accuracy, Best, and "New best score!" on a record); Play again starts
+    a clean round with the same difficulty.
+11. **Difficulty**: pick Easy (90 s, 3–5-letter words, 10 pts/letter), Normal (60 s, 6–7-letter
+    words, 15 pts/letter), or Hard (45 s, 8+ letter words, 25 pts/letter) and confirm the
+    HUD/timer/word lengths/scoring match.
+12. **Persistence**: finish a round, return to the main menu (the difficulty card shows `Best
+    N`), reload the page and confirm the best score is restored; toggle sound off, reload, and
+    confirm the mute state persists. Inspect `localStorage["kosakatype:scores"]` for the
+    versioned schema.
+13. **Audio**: click a key or start a round with sound on; toggle sound off and confirm key
     presses are silent and the choice survives a reload.
-11. **Responsive**: test 1440×900, 1280×720, 768×1024, and 430×932. The keyboard must be fully
-    visible and centered (lower third on portrait), the HUD must not clip, and menus must not
-    cover the keyboard on narrow screens.
-12. **Console**: no errors or warnings beyond Vite's connection debug logs.
+14. **Responsive**: test 1440×900, 1280×720, 768×1024, and 430×932. The keyboard must be fully
+    visible and centered (lower third on portrait), the challenge HUD must not clip even for
+    long words, and menus must not cover the keyboard on narrow screens.
+15. **Automated tests / console**: `npm test` passes (24 tests); the browser console has no
+    errors or warnings beyond Vite's connection debug logs.
 
 ---
 
 ## Next Phase
 
-1. **Language layer (brand payoff)**: vocabulary decks and word-per-round modes so keystrokes
-   spell real vocabulary (e.g. Indonesian ⇄ English word + translation prompts), as outlined in
-   [docs/brand-guide.md](docs/brand-guide.md).
-2. **Automated tests**: Vitest for `GameController` (difficulty configs, scoring, pause/tick),
-   `TargetGenerator`, `InputManager`, `Emitter`; Playwright smoke test for the canvas + flow.
-3. **Gameplay depth**: combos/streaks, per-target time pressure, level progression, configurable
-   round settings, high-score persistence.
-4. **Audio polish**: volume slider, pause/resume cues, optional sample-based engine with
-   `src/assets/audio/`, `prefers-reduced-motion`-aware feedback.
-5. **Rendering scale**: instanced keycaps and a single legend atlas; consider on-demand
-   rendering when idle.
-6. **Assets**: Blender/GLB keyboard via `@threlte/gltf` + `@threlte/extras` while keeping the
+1. **More words and languages**: expand the curated English → Indonesian deck, add additional
+   language packs and a pack/language selector, and consider a word-review list for mistakes.
+2. **Gameplay depth**: combos/streaks, optional per-word time pressure, level progression,
+   configurable round settings, and a clearer results breakdown (correct letters, misses,
+   words per minute).
+3. **Audio polish**: dedicated word-complete cue, volume slider, pause/resume cues, optional
+   sample-based engine with `src/assets/audio/`, `prefers-reduced-motion`-aware feedback.
+4. **Rendering scale**: instanced keycaps and a single legend atlas; idle shadow updates and
+   on-demand rendering when nothing is animating.
+5. **Assets**: Blender/GLB keyboard via `@threlte/gltf` + `@threlte/extras` while keeping the
    `KeycapHandle` contract.
-7. **Accessibility & input**: on-screen key fallback for touch devices, optional pointer
-   parallax in menus, full reduced-motion support in 3D.
-8. **Tooling**: ESLint + Prettier, CI running `check`/`test`/`build`, and a visual regression
-   smoke test.
+6. **Accessibility & input**: self-hosted wordmark/key fonts, on-screen key fallback for touch
+   devices, radio semantics for difficulty options, full reduced-motion support in 3D, and the
+   small Phase 2 follow-ups (round banner replay on resume, landscape-phone HUD density).
+7. **Tooling**: ESLint + Prettier, CI running `check`/`test`/`build`, Playwright E2E smoke test
+   for the 3D canvas flow, and visual regression snapshots.
 

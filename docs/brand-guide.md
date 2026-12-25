@@ -122,32 +122,40 @@ The dark stage and warm spark-amber carry over from Phase 2. Amber is the color 
 
 ## 3. Product Alignment
 
-The brand promise ("Learn languages, one keystroke at a time.") sets up the vocabulary layer,
-while the current implementation is the keystroke-training foundation:
+The brand promise ("Learn languages, one keystroke at a time.") is now realized by the Phase 3
+vocabulary typing mode:
 
-| Brand idea | Current implementation (Phase 2) | Next step (language layer) |
+| Brand idea | Current implementation (Phase 3) | Next step |
 | --- | --- | --- |
-| Type | 3D keyboard, physical key capture, target key per prompt | Type the letters of a vocabulary word |
-| Learn | Single-key targets across the 60% layout | Word + translation prompt (e.g. Indonesian ⇄ English), language decks |
-| Grow | Difficulty presets, accuracy, round score | Mastery tracking, streaks, language pack progress |
+| Type | 3D keyboard, physical key capture; type complete English words, one keycap at a time | Additional language packs and word lists |
+| Learn | English word + Indonesian meaning prompt, character-level feedback, Backspace correction | Word review / spaced repetition, more language pairs |
+| Grow | Difficulty presets by word length, character accuracy, per-difficulty best scores (`kosakatype:scores`) | Mastery tracking, streaks, level progression |
 
-### Suggested language-mode concepts (future phase)
+### How the vocabulary mode works
 
-- **Word Sprint**: show a *kosakata* word and its meaning; the target key is the next letter of
-  the word; completing the word advances the deck.
-- **Translation Prompt**: show a word in the source language, type the translation letter by
-  letter against the clock.
-- **Language packs**: `id → en` (Indonesian to English) first, then other pairs; difficulty maps
-  to word length and time limit.
-- **Why it fits the architecture**: `TargetGenerator`, `DifficultyDefinition`, and the keycap
-  visual states already operate on `KeyCode`s and remain unchanged; a word/language layer can sit
-  between the prompt UI and target generation, with pronunciation/word audio added to
-  `SoundEngine`.
+- Each round loads a non-repeating English word from the difficulty's curated pool (3–5, 6–7 or
+  8+ letters) and displays it with its Indonesian meaning.
+- The player types the word letter by letter; correct letters mark their tile typed and move the
+  amber target highlight on the 3D keyboard to the next letter. Wrong input flashes red and does
+  not advance; Backspace steps back without affecting accuracy; control keys are ignored.
+- Completing a word awards `pointsPerLetter × word.length` once, then loads the next challenge.
+- Best scores per difficulty persist locally under `kosakatype:scores` (versioned schema) and
+  appear on the start screen and game-over screen.
+
+### Future language concepts
+
+- **Language packs**: `en → id` is live; add more pairs and a pack selector in the data layer
+  (`src/game/vocabulary/`).
+- **Translation Prompt**: type the Indonesian word while reading the English prompt, or the
+  reverse, driven by the same vocabulary entry model.
+- **Word review / pronunciation**: revisit missed words; add word-complete and pronunciation
+  audio to `SoundEngine`.
 
 ### Honesty rule
 
-Until a vocabulary mode ships, the start screen says "Hit the glowing key before the clock runs
-out." Keep that line so the promise line reads as brand vision rather than a shipped feature.
+Show only what ships. The start screen says "Type the English word that matches the meaning
+before the clock runs out. Backspace fixes a typo." Update that line whenever gameplay changes,
+and keep future language features described as future until they are implemented.
 
 ---
 
@@ -157,7 +165,9 @@ out." Keep that line so the promise line reads as brand vision rather than a shi
 | --- | --- | --- |
 | Page title / meta / OG | `index.html` | Kosakatype name, descriptor, favicon, theme color |
 | Favicon | `public/favicon.svg` | Keycap mark with amber `k` |
-| Start screen | `src/components/menu/StartScreen.svelte` | Tagline eyebrow, split wordmark, mission line, gameplay hint |
+| Start screen | `src/components/menu/StartScreen.svelte` | Tagline eyebrow, split wordmark, mission line, word-typing hint, difficulty + best scores |
+| Vocabulary gameplay | `src/game/vocabulary/**`, `src/components/hud/WordChallenge.svelte` | English → Indonesian word challenges, meaning, letter tiles |
 | Package name | `package.json`, `package-lock.json` | `kosakatype` |
 | Sound preference key | `src/stores/sound.svelte.ts` | `kosakatype:muted` (migrates legacy `hotkeys:muted`) |
-| Project docs | `README.md`, `docs/**` | Brand section, brand guide, historical phase notes |
+| Best scores key | `src/services/scoreStorage.ts` | `kosakatype:scores` (versioned schema) |
+| Project docs | `README.md`, `docs/**` | Brand section, brand guide, phase reports |

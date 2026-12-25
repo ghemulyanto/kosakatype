@@ -1,39 +1,13 @@
-import type { GameConfig } from '../types/game';
-import { KEYBOARD_LAYOUT } from './keyboardLayout';
+import type { DifficultyId, GameConfig } from '../types/game';
+import { getVocabularyByDifficulty } from '../vocabulary/words';
 
-export type DifficultyId = 'easy' | 'normal' | 'hard';
+export type { DifficultyId } from '../types/game';
 
 export interface DifficultyDefinition extends GameConfig {
   readonly id: DifficultyId;
   readonly label: string;
   readonly description: string;
 }
-
-const LETTER_CODES = /^Key[A-Z]$/;
-const DIGIT_CODES = /^Digit[0-9]$/;
-const SYMBOL_CODES = new Set([
-  'Minus',
-  'Equal',
-  'BracketLeft',
-  'BracketRight',
-  'Backslash',
-  'Semicolon',
-  'Quote',
-  'Comma',
-  'Period',
-  'Slash',
-]);
-
-const layoutCodes = KEYBOARD_LAYOUT.flat().map((key) => key.code);
-const letterPool = layoutCodes.filter((code) => LETTER_CODES.test(code));
-const digitPool = layoutCodes.filter((code) => DIGIT_CODES.test(code));
-const symbolPool = layoutCodes.filter((code) => SYMBOL_CODES.has(code));
-
-export const TARGET_POOLS = {
-  letters: letterPool,
-  alphanumeric: [...letterPool, ...digitPool],
-  all: [...letterPool, ...digitPool, ...symbolPool],
-} as const;
 
 export const DIFFICULTY_ORDER: readonly DifficultyId[] = ['easy', 'normal', 'hard'];
 
@@ -43,26 +17,26 @@ export const DIFFICULTY_DEFINITIONS: Record<DifficultyId, DifficultyDefinition> 
   easy: {
     id: 'easy',
     label: 'Easy',
-    description: '90s · A–Z · 10 pts',
+    description: '90s · 3–5 letters · 10 pts/letter',
     durationMs: 90_000,
-    pointsPerHit: 10,
-    keyPool: TARGET_POOLS.letters,
+    pointsPerLetter: 10,
+    vocabulary: getVocabularyByDifficulty('easy'),
   },
   normal: {
     id: 'normal',
     label: 'Normal',
-    description: '60s · A–Z, 0–9 · 15 pts',
+    description: '60s · 6–7 letters · 15 pts/letter',
     durationMs: 60_000,
-    pointsPerHit: 15,
-    keyPool: TARGET_POOLS.alphanumeric,
+    pointsPerLetter: 15,
+    vocabulary: getVocabularyByDifficulty('normal'),
   },
   hard: {
     id: 'hard',
     label: 'Hard',
-    description: '45s · all keys · 25 pts',
+    description: '45s · 8+ letters · 25 pts/letter',
     durationMs: 45_000,
-    pointsPerHit: 25,
-    keyPool: TARGET_POOLS.all,
+    pointsPerLetter: 25,
+    vocabulary: getVocabularyByDifficulty('hard'),
   },
 };
 
@@ -74,7 +48,7 @@ export function createGameConfig(id: DifficultyId): GameConfig {
   const definition = DIFFICULTY_DEFINITIONS[id];
   return {
     durationMs: definition.durationMs,
-    pointsPerHit: definition.pointsPerHit,
-    keyPool: definition.keyPool,
+    pointsPerLetter: definition.pointsPerLetter,
+    vocabulary: definition.vocabulary,
   };
 }

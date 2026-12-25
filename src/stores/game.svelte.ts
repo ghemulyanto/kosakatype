@@ -9,6 +9,7 @@ import type { GameController } from '../game/engine/GameController';
 import { calculateAccuracy } from '../game/logic/scoring';
 import type { GameResult, GameStatus } from '../game/types/game';
 import type { KeyCode } from '../game/types/keys';
+import type { VocabularyEntry } from '../game/vocabulary/types';
 
 export class GameStore {
   status = $state<GameStatus>('idle');
@@ -18,7 +19,9 @@ export class GameStore {
   score = $state(0);
   hits = $state(0);
   misses = $state(0);
-  targetKey = $state<KeyCode | null>(null);
+  wordsCompleted = $state(0);
+  challenge = $state<VocabularyEntry | null>(null);
+  typedLength = $state(0);
   pressedKey = $state<KeyCode | null>(null);
   lastPressedKey = $state<KeyCode | null>(null);
   lastInputCorrect = $state<boolean | null>(null);
@@ -34,10 +37,6 @@ export class GameStore {
 
   get hasAttempts(): boolean {
     return this.hits + this.misses > 0;
-  }
-
-  get targetLabel(): string | null {
-    return this.targetKey ? getKeyLabel(this.targetKey) : null;
   }
 
   get lastPressedLabel(): string | null {
@@ -63,7 +62,9 @@ export class GameStore {
     this.score = controller.score;
     this.hits = controller.hits;
     this.misses = controller.misses;
-    this.targetKey = controller.target;
+    this.wordsCompleted = controller.wordsCompleted;
+    this.challenge = controller.challenge;
+    this.typedLength = controller.typedLength;
     this.pressedKey = null;
     this.lastPressedKey = null;
     this.lastInputCorrect = null;
@@ -77,26 +78,33 @@ export class GameStore {
         this.pressedKey = null;
         this.lastPressedKey = null;
         this.lastInputCorrect = null;
+        this.typedLength = 0;
         this.result = null;
       }),
       controller.on('state:change', ({ status }) => {
         this.status = status;
       }),
-      controller.on('score:change', ({ score, hits, misses }) => {
+      controller.on('score:change', ({ score, hits, misses, wordsCompleted }) => {
         this.score = score;
         this.hits = hits;
         this.misses = misses;
+        this.wordsCompleted = wordsCompleted;
       }),
       controller.on('time:update', ({ elapsedMs, durationMs }) => {
         this.elapsedMs = elapsedMs;
         this.durationMs = durationMs;
       }),
-      controller.on('target:change', ({ code }) => {
-        this.targetKey = code;
+      controller.on('challenge:change', ({ challenge }) => {
+        this.challenge = challenge;
+        this.typedLength = 0;
+      }),
+      controller.on('challenge:progress', ({ typedLength }) => {
+        this.typedLength = typedLength;
       }),
       controller.on('key:down', ({ code }) => {
         this.pressedKey = code;
         this.lastPressedKey = code;
+        if (code === 'Backspace') this.lastInputCorrect = null;
       }),
       controller.on('key:up', ({ code }) => {
         if (this.pressedKey === code) this.pressedKey = null;

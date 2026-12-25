@@ -1,9 +1,11 @@
 import { GAME_CONFIG } from '../config/gameConfig';
-import { calculateAccuracy } from '../logic/scoring';
-import { TargetGenerator } from '../logic/targetGenerator';
+import { isNonLetterCharacterKey, keyCodeForLetter, letterFromKeyCode } from '../logic/keyInput';
+import { calculateAccuracy, calculateWordScore } from '../logic/scoring';
 import type { GameEventMap } from '../types/events';
 import type { GameConfig, GameResult, GameStatus } from '../types/game';
 import type { KeyCode } from '../types/keys';
+import { VocabularySelector } from '../vocabulary/VocabularySelector';
+import type { VocabularyEntry } from '../vocabulary/types';
 import { Emitter, type Listener } from '../../utils/emitter';
 
 export class GameController {
@@ -11,19 +13,22 @@ export class GameController {
   readonly #random: () => number;
   readonly #pressed = new Set<KeyCode>();
   #config: GameConfig;
-  #targetGenerator: TargetGenerator;
+  #selector: VocabularySelector;
 
   #status: GameStatus = 'idle';
   #score = 0;
   #hits = 0;
   #misses = 0;
+  #wordsCompleted = 0;
   #elapsedMs = 0;
+  #challenge: VocabularyEntry | null = null;
+  #typedLength = 0;
   #target: KeyCode | null = null;
 
   constructor(config: GameConfig = GAME_CONFIG, random: () => number = Math.random) {
     this.#config = config;
     this.#random = random;
-    this.#targetGenerator = new TargetGenerator(config.keyPool, random);
+    this.#selector = new VocabularySelector(config.vocabulary, random);
   }
 
   get status(): GameStatus {
@@ -42,12 +47,24 @@ export class GameController {
     return this.#misses;
   }
 
+  get wordsCompleted(): number {
+    return this.#wordsCompleted;
+  }
+
   get elapsedMs(): number {
     return this.#elapsedMs;
   }
 
   get durationMs(): number {
     return this.#config.durationMs;
+  }
+
+  get challenge(): VocabularyEntry | null {
+    return this.#challenge;
+  }
+
+  get typedLength(): number {
+    return this.#typedLength;
   }
 
   get target(): KeyCode | null {
@@ -63,21 +80,23 @@ export class GameController {
 
     if (config !== this.#config) {
       this.#config = config;
-      this.#targetGenerator = new TargetGenerator(config.keyPool, this.#random);
+      this.#selector = new VocabularySelector(config.vocabulary, this.#random);
     } else {
-      this.#targetGenerator.reset();
+      this.#selector.reset();
     }
 
     this.#score = 0;
     this.#hits = 0;
     this.#misses = 0;
+    this.#wordsCompleted = 0;
     this.#elapsedMs = 0;
+    this.#typedLength = 0;
 
     this.#events.emit('game:start', { durationMs: this.#config.durationMs });
     this.#emitScore(0);
     this.#emitTime();
     this.#setStatus('playing');
-    this.#setTarget(this.#targetGenerator.next());
+    this.#loadNextChallenge();
   }
 
   pause(): void {
@@ -98,6 +117,10 @@ export class GameController {
   reset(): void {
     if (this.#status === 'idle') return;
     this.#elapsedMs = 0;
+    this.#typedLength = 0;
+    const previous = this.#challenge;
+    this.#challenge = null;
+    this.#events.emit('challenge:change', { challenge: null, previous });
     this.#setTarget(null);
     this.#setStatus('idle');
     this.#emitTime();
@@ -115,7 +138,7 @@ export class GameController {
       return;
     }
 
-    if (this.#status === 'playing') this.#evaluate(code, timestamp);
+    if (this.#status === 'playing') this.#evaluateKey(code, timestamp);
   }
 
   handleKeyUp(code: KeyCode): void {
@@ -139,6 +162,7 @@ export class GameController {
       hits: this.#hits,
       misses: this.#misses,
       accuracy: calculateAccuracy(this.#hits, this.#misses),
+      wordsCompleted: this.#wordsCompleted,
       elapsedMs: this.#elapsedMs,
       durationMs: this.#config.durationMs,
     };
@@ -149,21 +173,106 @@ export class GameController {
     this.#pressed.clear();
   }
 
-  #evaluate(code: KeyCode, timestamp: number): void {
-    const target = this.#target;
-    const correct = target !== null && code === target;
-    this.#events.emit('input:result', { code, expected: target, correct, timestamp });
+  #evaluateKey(code: KeyCode, timestamp: number): void {
+    const challenge = this.#challenge;
+    if (!challenge) return;
 
-    if (!correct || target === null) {
+    if (code === 'Backspace') {
+      this.#handleBackspace();
+      return;
+    }
+
+    const letter = letterFromKeyCode(code);
+    if (letter !== null) {
+      this.#handleLetter(code, letter, challenge, timestamp);
+      return;
+    }
+
+    if (isNonLetterCharacterKey(code)) {
+      this.#events.emit('input:result', {
+        code,
+        expected: this.#expectedKeyCode(),
+        correct: false,
+        timestamp,
+      });
+      this.#misses += 1;
+      this.#emitScore(0);
+    }
+    // Other layout keys (Shift, Enter, Tab, modifiers, …) are ignored for gameplay.
+  }
+
+  #handleLetter(
+    code: KeyCode,
+    letter: string,
+    challenge: VocabularyEntry,
+    timestamp: number,
+  ): void {
+    const expectedLetter = challenge.word[this.#typedLength];
+    if (expectedLetter === undefined) return;
+
+    const expectedKey = keyCodeForLetter(expectedLetter);
+    const correct = letter === expectedLetter;
+    this.#events.emit('input:result', { code, expected: expectedKey, correct, timestamp });
+
+    if (!correct) {
       this.#misses += 1;
       this.#emitScore(0);
       return;
     }
 
     this.#hits += 1;
-    this.#score += this.#config.pointsPerHit;
-    this.#emitScore(this.#config.pointsPerHit);
-    this.#setTarget(this.#targetGenerator.next(), target);
+    this.#typedLength += 1;
+    this.#emitProgress();
+
+    if (this.#typedLength >= challenge.word.length) {
+      const points = calculateWordScore(challenge.word.length, this.#config.pointsPerLetter);
+      this.#score += points;
+      this.#wordsCompleted += 1;
+      this.#emitScore(points);
+      this.#events.emit('word:complete', {
+        challenge,
+        points,
+        score: this.#score,
+        wordsCompleted: this.#wordsCompleted,
+      });
+      this.#loadNextChallenge();
+      return;
+    }
+
+    this.#emitScore(0);
+    this.#setTarget(this.#expectedKeyCode());
+  }
+
+  #handleBackspace(): void {
+    if (this.#typedLength === 0) return;
+    this.#typedLength -= 1;
+    this.#emitProgress();
+    this.#setTarget(this.#expectedKeyCode());
+  }
+
+  #loadNextChallenge(): void {
+    const previous = this.#challenge;
+    const next = this.#selector.next();
+    this.#challenge = next;
+    this.#typedLength = 0;
+    this.#events.emit('challenge:change', { challenge: next, previous });
+    this.#emitProgress();
+    this.#setTarget(this.#expectedKeyCode());
+  }
+
+  #expectedKeyCode(): KeyCode | null {
+    const challenge = this.#challenge;
+    if (!challenge || this.#typedLength >= challenge.word.length) return null;
+    return keyCodeForLetter(challenge.word[this.#typedLength]);
+  }
+
+  #emitProgress(): void {
+    const challenge = this.#challenge;
+    if (!challenge) return;
+    this.#events.emit('challenge:progress', {
+      typedLength: this.#typedLength,
+      wordLength: challenge.word.length,
+    });
   }
 
   #emitScore(delta: number): void {
@@ -173,6 +282,7 @@ export class GameController {
       hits: this.#hits,
       misses: this.#misses,
       accuracy: calculateAccuracy(this.#hits, this.#misses),
+      wordsCompleted: this.#wordsCompleted,
     });
   }
 
