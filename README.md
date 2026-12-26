@@ -388,6 +388,67 @@ npm install
 
 ---
 
+## Deployment (Cloudflare Pages)
+
+Kosakatype is a static Vite single-page app (no backend, no SSR, no client routing). The
+`dist/` build is deployed to **Cloudflare Pages** as project `kosakatype`.
+
+Repo-side deployment files:
+
+| File | Purpose |
+| --- | --- |
+| `.nvmrc` | Pins Node 22 (Vite 8 requires `^20.19` or `>=22.12`) |
+| `wrangler.toml` | Pages project name `kosakatype` and build output `dist` for Wrangler |
+| `public/_headers` | Immutable caching for hashed `/assets/*` + basic security headers (copied to `dist/`) |
+| `.github/workflows/ci.yml` | CI: `npm ci`, `npm run check`, `npm test`, `npm run build` on push/PR |
+
+### Option A — Git integration (recommended)
+
+1. Cloudflare dashboard → **Workers & Pages** → **Create** → **Pages** → **Connect to Git**.
+2. Select the `ghemulyanto/kosakatype` repository (production branch `main`).
+3. Set the project name to **`kosakatype`** (must match `name` in `wrangler.toml`).
+4. Framework preset: **None** (or Vite). Build command: `npm run build`. Build output
+   directory: `dist`.
+5. Build settings: Node 22 is read from `.nvmrc`; if your build image ignores it, add
+   environment variable `NODE_VERSION=22`. Keep the default install command (`npm ci` /
+   `npm install`); if you override it, use `npm install --include=dev` so Vite and the Svelte
+   plugin (devDependencies) are installed.
+6. Save and deploy. Pushes to `main` auto-deploy; branches and PRs get preview deployments.
+
+### Option B — Wrangler CLI (direct upload from your machine)
+
+Requires a Cloudflare account with Pages and an interactive login (a browser window opens):
+
+```bash
+npx wrangler login
+npx wrangler pages project create kosakatype --production-branch main
+npm run build
+npx wrangler pages deploy dist --project-name kosakatype --branch main
+```
+
+Subsequent direct deploys:
+
+```bash
+npm run build && npx wrangler pages deploy dist --project-name kosakatype
+```
+
+### Custom domain
+
+After the first deploy: Pages project → **Custom domains** → add a domain such as
+`kosakatype.yourdomain.com` or `kosakatype.com` and follow the DNS instructions; Cloudflare
+issues the TLS certificate automatically.
+
+### Notes
+
+- No SPA fallback/`_redirects` rule is needed — the app is a single page with no client router.
+- `/assets/*` files are content-hashed and served with a one-year immutable cache via
+  `_headers`; `index.html` and `favicon.svg` use Pages' default revalidation behavior.
+- Response compression and HTTP/2/3 are handled by Cloudflare's edge automatically.
+- Sound preference (`kosakatype:muted`) and best scores (`kosakatype:scores`) live in the
+  player's browser `localStorage`; no server-side storage or environment variables are needed.
+
+---
+
 ## Manual Testing Instructions
 
 1. Run `npm run dev` and open the printed URL (default `http://localhost:5173`).
